@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Sliding Puzzle - Hoàn thiện style & animation</title>
+  <style>
+    :root{--bg:#f3f6f8;--card:#ffffff;--accent:#16a34a;--muted:#6b7280}
+    *{box-sizing:border-box}
+    body{font-family:Inter,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);margin:18px;color:#111}
+    .container{max-width:1100px;margin:0 auto}
+    .center{text-align:center}
+    .top{display:flex;gap:20px;align-items:flex-start;justify-content:space-between}
+    .left{flex:1;background:var(--card);padding:22px;border-radius:12px;box-shadow:0 8px 24px rgba(2,6,23,0.06)}
+    .right{width:280px}
+    .controls{display:flex;justify-content:center;margin-bottom:12px}
+    .btn{background:var(--accent);color:#fff;padding:10px 18px;border-radius:10px;border:none;cursor:pointer;font-weight:700;box-shadow:0 6px 12px rgba(16,163,82,0.18)}
+
+    /* Board layout uses absolute-positioned tiles to allow slide animation */
+    .boardWrap{display:flex;justify-content:center;padding:12px}
+    .board{position:relative;width:484px;height:354px;background:linear-gradient(180deg,#fbfdff,#f6fbf9);border-radius:12px;padding:14px;display:block;border:1px solid rgba(2,6,23,0.04)}
+    .cell-size{width:110px;height:110px}
+
+    .tile{position:absolute;width:110px;height:110px;display:flex;align-items:center;justify-content:center;border-radius:10px;font-weight:800;font-size:26px;user-select:none;cursor:default;box-shadow:0 8px 16px rgba(2,6,23,0.08);transition:transform 180ms cubic-bezier(.2,.8,.2,1), box-shadow 180ms ease, background 180ms ease}
+    .tile.num{background:linear-gradient(180deg,#ffffff,#f7fbf7);color:#0f172a}
+    .tile.empty{background:#000}
+    .tile:hover{box-shadow:0 14px 30px rgba(2,6,23,0.12)}
+
+    /* small label in corner for number badges like video */
+    .tile .numLabel{position:absolute;top:8px;left:10px;font-size:12px;opacity:0.6}
+
+    /* nice color variants */
+    .tile.p1{background:linear-gradient(180deg,#dffaf2,#e6fff5);color:#065f46}
+    .tile.p2{background:linear-gradient(180deg,#fff0f2,#ffeef0);color:#b91c1c}
+    .tile.p3{background:linear-gradient(180deg,#eaf2ff,#eef7ff);color:#1e40af}
+    .tile.p4{background:linear-gradient(180deg,#f6f0ff,#fbf5ff);color:#5b21b6}
+    .tile.p5{background:linear-gradient(180deg,#fffbea,#fff5d6);color:#92400e}
+    .tile.p6{background:linear-gradient(180deg,#fff0f6,#ffeef8);color:#9f1239}
+    .tile.p7{background:linear-gradient(180deg,#eef8ff,#f7fbff);color:#1e3a8a}
+    .tile.p8{background:linear-gradient(180deg,#f3f4f6,#fbfbfc);color:#374151}
+    .tile.p9{background:linear-gradient(180deg,#eaffef,#f7fff6);color:#047857}
+    .tile.p10{background:linear-gradient(180deg,#fff6e8,#fffdf5);color:#b45309}
+    .tile.p11{background:linear-gradient(180deg,#f6ffe6,#f9fff0);color:#166534}
+
+    .clock{background:#ecfdf5;border-radius:10px;padding:16px;text-align:center;margin-bottom:12px}
+    .clock .time{font-size:28px;font-weight:800}
+    .guide{background:var(--card);padding:12px;border-radius:10px;box-shadow:0 4px 10px rgba(2,6,23,0.04)}
+    .guide .keys{display:grid;grid-template-columns:repeat(3,44px);gap:8px;justify-items:center}
+    .history{margin-top:18px;background:var(--card);padding:12px;border-radius:10px;box-shadow:0 4px 10px rgba(2,6,23,0.04)}
+    table{width:100%;border-collapse:collapse;font-size:14px}
+    th,td{padding:8px;border-bottom:1px solid #eee;text-align:left}
+    th{background:#f3f4f6}
+
+    .videoWrap{margin-top:12px;text-align:center}
+    iframe{border-radius:8px}
+
+    @media(max-width:900px){.top{flex-direction:column}.right{width:100%}.board{transform:scale(0.9);transform-origin:center}}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="top">
+      <div class="left">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+          <div style="font-weight:800;font-size:18px"></div>
+              <div class="center" style="margin-bottom:14px">
+      <button id="startBtn" class="btn">Bắt đầu</button>
+    </div>
+          <div style="font-size:13px;color:var(--muted)">Số lần trộn: <strong id="shuffleCount">100</strong></div>
+        </div>
+
+        <div class="boardWrap">
+          <div class="board" id="board" aria-label="game-board">
+            <!-- tiles inserted by JS; board padding accounts for gap -->
+          </div>
+        </div>
+
+        <div class="history" id="history">
+          <strong style="display:block;text-align:center;margin-bottom:8px">Lịch Sử Lượt Chơi</strong>
+          <table id="historyTable">
+            <thead>
+              <tr><th style="width:40px">#</th><th>Bước đi</th><th>Thời Gian</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="right">
+        <div class="clock">
+          <div style="font-weight:700;margin-bottom:6px">Đồng Hồ</div>
+          <div class="time" id="timer">00:00</div>
+        </div>
+
+        <div class="guide" style="margin-bottom:50px">
+          <div style="font-weight:7000;margin-bottom:8px">Hướng Dẫn Di Chuyển</div>
+          <div style="display:flex;gap:20px;align-items:center;justify-content:center;margin-bottom:20px">
+            <div style="text-align:center;font-weight:2000">← ↑ → ↓</div>
+          </div>
+          <div class="keys">
+            <div>←</div><div>↑</div><div>→</div><div>↓</div>
+            <div>A</div><div>W</div><div>D</div><div>S</div>
+          </div>
+          <div style="font-size:12px;margin-top:8px;color:var(--muted);text-align:center">Sử dụng ← ↑ → ↓ hoặc A W D S để di chuyển ô đen</div>
+        </div>
+  <script>
+    // Config
+    const ROWS = 3, COLS = 4, TOTAL = ROWS*COLS;
+    const TILE_SIZE = 110; // px
+    const GAP = 14; // px gap
+    const SHUFFLE_MOVES = 100;
+
+    const boardEl = document.getElementById('board');
+    const startBtn = document.getElementById('startBtn');
+    const timerEl = document.getElementById('timer');
+    const historyTbody = document.querySelector('#historyTable tbody');
+    document.getElementById('shuffleCount').textContent = SHUFFLE_MOVES;
+
+    // game state: tiles array where tiles[pos] = value (0 is empty).
+    let tiles = [];
+    let emptyIndex = TOTAL - 1;
+    let running = false;
+    let startTime = null, timer = null;
+    let moveCount = 0;
+
+    // Create tile elements and place them absolutely
+    function createTileElements(){
+      boardEl.innerHTML = '';
+      boardEl.style.width = `${COLS * TILE_SIZE + (COLS-1)*GAP + 28}px`;
+      boardEl.style.height = `${ROWS * TILE_SIZE + (ROWS-1)*GAP + 28}px`;
+      for(let i=0;i<TOTAL;i++){
+        const val = tiles[i];
+        const div = document.createElement('div');
+        div.className = 'tile ' + (val===0? 'empty' : 'num p'+((val%11)||11));
+        div.dataset.index = i;
+        div.dataset.pos = i; // current position
+        // content
+        if(val!==0){
+          div.innerHTML = `<div class="numLabel">${val}</div><div style="pointer-events:none">${val}</div>`;
+        } else {
+          div.innerHTML = '';
+        }
+        // initial position
+        const {x,y} = indexToXY(i);
+        setTranslate(div, x, y, false);
+        boardEl.appendChild(div);
+      }
+    }
+
+    // map index to x,y coordinates (in px)
+    function indexToXY(index){
+      const r = Math.floor(index / COLS);
+      const c = index % COLS;
+      const x = 14 + c * (TILE_SIZE + GAP); // 14 padding inside board
+      const y = 14 + r * (TILE_SIZE + GAP);
+      return {x,y};
+    }
+
+    function setTranslate(el, x, y, animate = true){
+      if(!animate) el.style.transition = 'none'; else el.style.transition = '';
+      el.style.transform = `translate(${x}px, ${y}px)`;
+      // ensure pointer-events preserved
+      // restore transition after forcing layout
+      if(!animate){ requestAnimationFrame(()=>{ el.style.transition = ''; }); }
+    }
+
+    function initSolved(){
+      tiles = [];
+      for(let i=1;i<=TOTAL-1;i++) tiles.push(i);
+      tiles.push(0);
+      emptyIndex = tiles.indexOf(0);
+      createTileElements();
+      attachTileListeners();
+    }
+
+    function attachTileListeners(){
+      boardEl.querySelectorAll('.tile').forEach(t=>{
+        t.onclick = ()=>{
+          if(!running) return;
+          const pos = Number(t.dataset.pos);
+          attemptSlideFrom(pos);
+        }
+      });
+    }
+
+    // swap DOM positions and update tiles array; animate by moving transforms
+    function swapPositions(posA, posB, record=true){
+      if(posA===posB) return;
+      const elA = boardEl.querySelector(`.tile[data-pos='${posA}']`);
+      const elB = boardEl.querySelector(`.tile[data-pos='${posB}']`);
+      const {x:xA,y:yA} = indexToXY(posA);
+      const {x:xB,y:yB} = indexToXY(posB);
+      // animate
+      setTranslate(elA, xB, yB, true);
+      setTranslate(elB, xA, yA, true);
+      // after animation, swap data-pos and update tiles array
+      setTimeout(()=>{
+        elA.dataset.pos = posB; elB.dataset.pos = posA;
+        // also reorder tiles array: values at posA and posB swap
+        const tmp = tiles[posA]; tiles[posA] = tiles[posB]; tiles[posB] = tmp;
+        emptyIndex = tiles.indexOf(0);
+      }, 190);
+    }
+
+    function canMoveEmpty(direction){
+      const r = Math.floor(emptyIndex / COLS);
+      const c = emptyIndex % COLS;
+      if(direction==='left') return c>0;
+      if(direction==='right') return c<COLS-1;
+      if(direction==='up') return r>0;
+      if(direction==='down') return r<ROWS-1;
+      return false;
+    }
+
+    function moveEmpty(direction, record=true){
+      if(!canMoveEmpty(direction)) return false;
+      let target;
+      if(direction==='left') target = emptyIndex - 1;
+      if(direction==='right') target = emptyIndex + 1;
+      if(direction==='up') target = emptyIndex - COLS;
+      if(direction==='down') target = emptyIndex + COLS;
+      if(target===undefined) return false;
+      const movedVal = tiles[target];
+      swapPositions(target, emptyIndex, record);
+      if(record && running){
+        moveCount++;
+        addHistory(moveCount, movedVal, formatElapsed());
+      }
+      return true;
+    }
+
+    function attemptSlideFrom(pos){
+      // if pos adjacent to empty, swap
+      const r = Math.floor(pos / COLS); const c = pos % COLS;
+      const er = Math.floor(emptyIndex / COLS); const ec = emptyIndex % COLS;
+      const dr = Math.abs(r-er); const dc = Math.abs(c-ec);
+      if((dr===1 && dc===0) || (dr===0 && dc===1)){
+        const movedVal = tiles[pos];
+        swapPositions(pos, emptyIndex);
+        moveCount++;
+        addHistory(moveCount, movedVal, formatElapsed());
+      }
+    }
+
+    function addHistory(idx, step, time){
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${idx}</td><td>Đổi với ô ${step}</td><td>${time}</td>`;
+      historyTbody.prepend(tr);
+    }
+
+    function shuffle(moves){
+      // random legal moves with short animation to emulate video
+      return new Promise((resolve)=>{
+        const dirs = ['left','right','up','down'];
+        let last = null; let i=0;
+        const tick = ()=>{
+          if(i>=moves){ resolve(); return; }
+          const valid = dirs.filter(d=>canMoveEmpty(d));
+          let choices = valid.slice();
+          if(last){
+            const opposite = {left:'right',right:'left',up:'down',down:'up'}[last];
+            if(choices.length>1) choices = choices.filter(d=>d!==opposite);
+          }
+          const d = choices[Math.floor(Math.random()*choices.length)];
+          moveEmpty(d, false);
+          last = d; i++;
+          // number of ms between each tiny move; small for fast animated shuffle
+          setTimeout(tick, 12);
+        };
+        tick();
+      });
+    }
+
+    function formatElapsed(){
+      if(!startTime) return '00:00';
+      const diff = Math.floor((Date.now()-startTime)/1000);
+      const mm = String(Math.floor(diff/60)).padStart(2,'0');
+      const ss = String(diff%60).padStart(2,'0');
+      return `${mm}:${ss}`;
+    }
+
+    function startTimer(){
+      startTime = Date.now();
+      timerEl.textContent = '00:00';
+      timer = setInterval(()=>{ timerEl.textContent = formatElapsed(); }, 250);
+    }
+    function stopTimer(){ if(timer) clearInterval(timer); timer = null; startTime = null; }
+
+    // Start/Stop logic with animated shuffle
+    startBtn.addEventListener('click', async ()=>{
+      if(!running){
+        running = true; startBtn.textContent = 'Kết thúc';
+        initSolved();
+        // small delay to ensure DOM rendered
+        await new Promise(r=>setTimeout(r,30));
+        await shuffle(SHUFFLE_MOVES);
+        // ensure final positions are applied
+        startTimer();
+      } else {
+        running = false; startBtn.textContent = 'Bắt đầu';
+        stopTimer(); timerEl.textContent = '00:00';
+        initSolved(); historyTbody.innerHTML = ''; moveCount = 0;
+      }
+    });
+
+    // Keyboard controls
+    window.addEventListener('keydown', (e)=>{
+      if(!running) return;
+      const key = e.key;
+      let moved = false;
+      if(key === 'ArrowLeft' || key === 'a' || key === 'A') moved = moveEmpty('left');
+      if(key === 'ArrowRight' || key === 'd' || key === 'D') moved = moveEmpty('right');
+      if(key === 'ArrowUp' || key === 'w' || key === 'W') moved = moveEmpty('up');
+      if(key === 'ArrowDown' || key === 's' || key === 'S') moved = moveEmpty('down');
+      if(moved){ e.preventDefault(); }
+    });
+
+    // Initialize solved board on load
+    initSolved();
+
+    // Expose methods for debugging
+    window._puzzle = {initSolved, shuffle, moveEmpty, tiles};
+  </script>
+  <script src="script.js"></script>
+</body>
+</html>
